@@ -9,6 +9,7 @@ use App\Http\Requests\StoreFileRecordRequest;
 use App\Http\Requests\UpdateFileRecordRequest;
 use App\Repositories\Contracts\FileRecordRepositoryInterface;
 use App\Services\FileRecordService;
+use App\Events\FileListUpdatedEvent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -50,11 +51,14 @@ class FileRecordController extends Controller
      */
     public function store(StoreFileRecordRequest $request): RedirectResponse
     {
-        $this->service->registerFile(
+        $record = $this->service->registerFile(
             fileName: $request->input('file_name'),
             file: $request->file('uploaded_file'),
             userId: Auth::id()
         );
+
+        // イベント発火
+        broadcast(new FileListUpdatedEvent('registered', $record->file_name, config('app.env_name', 'A_PC')))->toOthers();
 
         return redirect()->route('files.index')->with('success', 'ファイルを登録しました。');
     }
@@ -88,6 +92,9 @@ class FileRecordController extends Controller
             userId: Auth::id()
         );
 
+        // イベント発火
+        broadcast(new FileListUpdatedEvent('updated', $request->input('file_name'), config('app.env_name', 'A_PC')))->toOthers();
+
         return redirect()->route('files.index')->with('success', 'ファイルを更新しました。');
     }
 
@@ -100,6 +107,9 @@ class FileRecordController extends Controller
         abort_if(!$file, 404, '対象のファイルが見つかりません。');
 
         $this->service->deleteFile($file, (int)Auth::id());
+
+        // イベント発火
+        broadcast(new FileListUpdatedEvent('deleted', $file->file_name, config('app.env_name', 'A_PC')))->toOthers();
 
         return redirect()->route('files.index')->with('success', 'ファイルを削除しました。');
     }
