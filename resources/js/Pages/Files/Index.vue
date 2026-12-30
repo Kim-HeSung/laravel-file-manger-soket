@@ -87,7 +87,7 @@ onMounted(() => {
             alertTimeoutId = setTimeout(() => {
                 alertMessage.value = null;
                 alertTimeoutId = null;
-            }, 5000);
+            }, 3000);
 
             // // 5秒後にアラートを消去
             // setTimeout(() => {
