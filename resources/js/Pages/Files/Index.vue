@@ -1,5 +1,5 @@
 <script setup>
-import { reactive } from 'vue';
+import { reactive, ref, onMounted, onUnmounted } from 'vue';
 import { router, Link, Head } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -56,12 +56,64 @@ const formatDate = (dateString) => {
         minute: '2-digit',
     });
 };
+
+// 通知用ステート
+const alertMessage = ref(null);
+let alertTimeoutId = null;
+
+onMounted(() => {
+    // チャンネルの購読開始
+    window.Echo.channel('file-management-channel')
+        .listen('.file.updated', (event) => {
+            const actionText = {
+                registered: '登録',
+                updated: '更新',
+                deleted: '削除',
+            }[event.action] || '変更';
+
+            // 1. 他環境からの更新をアラート通知
+            alertMessage.value = `【${event.senderEnv}】ファイル「${event.fileName}」が${actionText}されました。`;
+
+            // 2. 一覧ページのリストを自動更新（画面全体を再読み込みせず、ファイルデータのみ最新化）
+            router.reload({
+                only: ['files'],
+                preserveScroll: true,
+            });
+
+            if (alertTimeoutId !== null) {
+                clearTimeout(alertTimeoutId);
+            }
+
+            alertTimeoutId = setTimeout(() => {
+                alertMessage.value = null;
+                alertTimeoutId = null;
+            }, 5000);
+
+            // // 5秒後にアラートを消去
+            // setTimeout(() => {
+            //     alertMessage.value = null;
+            // }, 5000);
+        });
+});
+
+onUnmounted(() => {
+    if (alertTimeoutId !== null) {
+        clearTimeout(alertTimeoutId);
+    }
+    // コンポーネント破棄時に購読解除
+    window.Echo.leaveChannel('file-management-channel');
+});
 </script>
 
 <template>
     <Head title="ファイル一覧" />
 
     <div class="container">
+        <!-- リアルタイム同期アラートバー -->
+        <div v-if="alertMessage" class="socket-alert">
+            🔔 {{ alertMessage }}
+        </div>
+
         <!-- ヘッダーエリア -->
         <header class="header">
             <h1>ファイル管理一覧</h1>
@@ -271,5 +323,21 @@ const formatDate = (dateString) => {
 .page-link.disabled {
     color: #cbd5e1;
     pointer-events: none;
+}
+/* アラート用スタイル */
+.socket-alert {
+    background-color: #dbeafe;
+    border: 1px solid #93c5fd;
+    color: #1e40af;
+    padding: 12px 16px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+    font-weight: 600;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 </style>
